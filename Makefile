@@ -13,7 +13,8 @@ SUB_MAKE := $(MAKE) -C $(CLAUDE_NOTIFY_DIR)
 INSTALL_HOOK_DIR := $(HOME)/.claude/hooks/claude-notify
 
 SKILLS_DIR := skills
-SKILLS := $(notdir $(patsubst %/,%,$(wildcard $(SKILLS_DIR)/*/)))
+SKILLS_EXCLUDE := clippings-to-inbox
+SKILLS := $(filter-out $(SKILLS_EXCLUDE),$(notdir $(patsubst %/,%,$(wildcard $(SKILLS_DIR)/*/))))
 AGENTS_SKILLS_DIR := $(HOME)/.agents/skills
 CLAUDE_SKILLS_DIR := $(HOME)/.claude/skills
 CODEX_SKILLS_DIR  := $(HOME)/.codex/skills
