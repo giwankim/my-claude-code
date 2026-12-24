@@ -14,15 +14,14 @@ make -C "$REPO_DIR" install-skills \
 
 fail=0
 skill_count=0
-for skill in "$REPO_DIR"/skills/*/; do
+for s in $(make -s --no-print-directory -C "$REPO_DIR" list-skills); do
   ((++skill_count))
-  s="$(basename "$skill")"
   [[ -d "$AGENTS/$s" && ! -L "$AGENTS/$s" ]] || { echo "FAIL: $AGENTS/$s not a real dir"; fail=1; }
   expected="$(cd "$AGENTS/$s" && pwd -P)"
   [[ "$(readlink "$CLAUDE/$s")" == "$expected" ]] || { echo "FAIL: claude/$s wrong target"; fail=1; }
   [[ "$(readlink "$CODEX/$s")" == "$expected" ]] || { echo "FAIL: codex/$s wrong target"; fail=1; }
 done
 
-[[ $skill_count -gt 0 ]] || { echo "FAIL: no skills found in skills/"; exit 1; }
+[[ $skill_count -gt 0 ]] || { echo "FAIL: make list-skills returned no skills"; exit 1; }
 if (( fail )); then exit 1; fi
 echo "OK: symlink chain verified ($skill_count skills)"

@@ -1,6 +1,6 @@
 # Installs and uninstalls the skills in this repo.
 
-.PHONY: all install install-skills uninstall uninstall-skills
+.PHONY: all install install-skills list-skills uninstall uninstall-skills
 
 SKILLS_DIR := skills
 SKILLS_EXCLUDE := clippings-to-inbox
@@ -26,6 +26,9 @@ install-skills:
 		rm -rf "$(CODEX_SKILLS_DIR)/$$skill"; \
 		ln -sfn "$$resolved" "$(CODEX_SKILLS_DIR)/$$skill"; \
 	done
+
+list-skills:
+	@printf '%s\n' $(SKILLS)
 
 uninstall: uninstall-skills
 
