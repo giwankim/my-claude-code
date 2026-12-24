@@ -10,5 +10,6 @@
 skills-lock.json
 
 # Skill eval workspaces
+clippings-to-inbox-workspace/
 spring-init-workspace/
 skills/commit-push-workspace/
