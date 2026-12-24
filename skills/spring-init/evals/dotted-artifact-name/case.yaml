@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: dotted-artifact-name
+expected_outcome: |
+  A ./billing.api/ directory (not a zip file) with a Kotlin project whose Java version matches the summary the user saw.

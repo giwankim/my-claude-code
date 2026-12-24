@@ -1,196 +1,114 @@
 # Kotlin Defaults
 
-Opinionated additions applied to every project whose language is Kotlin.
-Java and Groovy projects get none of this.
-
-## Contents
-
-1. What gets added
-2. Resolving versions
-3. Writing `.editorconfig`
-4. Editing the build file
-5. Formatting with ktlint
-6. Subproject layout
-7. Verification
-
-## 1. What gets added
+The user's additions to every Kotlin project. Java and Groovy projects get none
+of this.
 
 | Default | Coordinate | Gradle | Maven |
 |---------|------------|--------|-------|
-| ktlint-gradle | plugin `org.jlleitschuh.gradle.ktlint` | yes | no — it is a Gradle plugin |
+| ktlint-gradle | plugin `org.jlleitschuh.gradle.ktlint` | yes | no |
 | kotlin-logging | `io.github.oshai:kotlin-logging-jvm` (implementation) | yes | yes |
 | springmockk | `com.ninja-squad:springmockk` (test) | yes | yes |
 | `.editorconfig` | copy of `assets/editorconfig` | yes | yes |
 
-For Maven, tell the user ktlint was skipped because ktlint-gradle only works
-with Gradle builds, so the missing plugin does not look like an oversight.
+Boot's BOM manages none of these, so each needs an explicit version. Leave the
+generated dependencies, Mockito included, as they are.
 
-None of these are managed by the Spring Boot BOM, so each needs an explicit
-version. kotlin-logging needs no extra SLF4J dependency, because Boot's
-starters already bring SLF4J and Logback. Leave Mockito in place: springmockk
-works alongside it, and the generated test starters stay untouched.
+## Versions
 
-## 2. Resolving versions
+Use exactly what `scripts/resolve_kotlin_extras.py <boot>` printed for the
+confirmation summary. It picks the newest stable releases and the springmockk
+line that fits the Boot generation (5.x for Boot 4). Show the user any `note`.
+For an entry with `"version": null`, leave that default out.
 
-Use the newest stable release at generation time, not a version remembered
-from training data. These libraries release often, and a version that is
-outdated or never existed is exactly what this lookup prevents. Run it once the
-Boot version is final, just before Step 7, with the normalized boot `id`:
+## 1. `.editorconfig`
 
-```bash
-python3 <skill-dir>/scripts/resolve_kotlin_extras.py <bootVersion-id>
-```
+Copy `assets/editorconfig` with `cp`, unchanged. It is the user's chosen style,
+and values such as `INTELLIJ_IDEA` are valid as written. It has to be in place
+before ktlint runs: it switches ktlint away from its `ktlint_official` style, and
+formatting under the wrong style makes changes that a second run does not undo.
 
-It prints JSON such as:
+- **Standalone:** `./<artifact>/.editorconfig`.
+- **Subproject:** the Gradle root, so it covers every module. If the root already
+  has one, leave it alone and tell the user it governs the new module. Don't put
+  one in the module: `root = true` would cut it off from the root's settings.
 
-```json
-{
-  "ktlint-gradle": {"version": "14.2.0"},
-  "kotlin-logging": {"version": "8.0.4"},
-  "springmockk": {"version": "5.0.1"}
-}
-```
+## 2. Build file
 
-What the script handles, so you do not have to:
+Put the plugin last in `plugins { }`, kotlin-logging after the last
+`implementation`, and springmockk after the last `testImplementation`, using the
+file's indentation.
 
-- **Stable only.** A version counts only if it is digits and dots.
-  kotlin-logging publishes `8.0.00-beta-01`, and ktlint-gradle publishes
-  `13.0.0-rc.1`. Neither should end up in a new project.
-- **Numeric ordering.** kotlin-logging released `8.0.03` before `8.0.4`, so
-  versions are compared as integers, not as text.
-- **springmockk follows the Spring generation.** 5.x needs Spring Framework 7
-  (Boot 4.x), and 4.x is the Boot 3.x line. A Boot major the script does not
-  recognize gets the newest release plus a `note`. Show that note to the user.
-
-If an entry comes back with `"version": null`, leave that one default out and
-tell the user why (the `note` says). Do not fill in a guessed version: the
-build would fail to resolve it. If `python3` is unavailable, read
-`<release>` from the same `maven-metadata.xml` URLs with `curl`. Apply the
-stable-only and springmockk-line rules above by hand.
-
-## 3. Writing `.editorconfig`
-
-Copy `assets/editorconfig` byte-for-byte. Do not retype it, and do not
-"normalize" values such as `ktlint_code_style = INTELLIJ_IDEA`. This is the
-user's chosen configuration, and ktlint accepts it as written.
-
-Write it **before** running ktlint. The file switches ktlint from its
-`ktlint_official` default to the IntelliJ IDEA style and disables two rules.
-Formatting first would apply the wrong style, and some of those changes would
-not be undone afterwards.
-
-Where it goes:
-
-- **Standalone:** `./<artifact>/.editorconfig`. The `root = true` line stops
-  ktlint and IDEs from also picking up an `.editorconfig` in a parent directory.
-- **Subproject:** the Gradle root (`./.editorconfig`), so it covers every
-  Kotlin module. If the root already has an `.editorconfig`, leave it alone and
-  mention that the existing one governs the new module. Do not add a second
-  one inside the module: its `root = true` would cut the module off from the
-  repository's settings.
-
-## 4. Editing the build file
-
-Add each enabled default. Match the file's existing indentation (Initializr
-uses tabs). ktlint reformats `.kts` files later, but `build.gradle` and
-`pom.xml` stay exactly as you leave them.
-
-**Gradle Kotlin DSL (`build.gradle.kts`)**: add the plugin as the last line
-of `plugins { }`, put kotlin-logging after the last `implementation(...)`
-line, and put springmockk after the last `testImplementation(...)` line:
+`build.gradle.kts`:
 
 ```kotlin
-plugins {
-	// ...generated plugins...
-	id("org.jlleitschuh.gradle.ktlint") version "<ktlint>"
-}
+id("org.jlleitschuh.gradle.ktlint") version "<ktlint>"
+implementation("io.github.oshai:kotlin-logging-jvm:<kotlin-logging>")
+testImplementation("com.ninja-squad:springmockk:<springmockk>")
+```
 
-dependencies {
-	// ...generated implementation(...) lines...
-	implementation("io.github.oshai:kotlin-logging-jvm:<kotlin-logging>")
-	// ...generated testImplementation(...) lines...
-	testImplementation("com.ninja-squad:springmockk:<springmockk>")
+With ktlint enabled, also append this block. Spring's dependency management
+applies to every configuration, so it moves ktlint's embedded Kotlin compiler to
+the project's Kotlin version, and ktlint then fails to parse every file. The block
+gives ktlint back the version it asks for, without naming one that would go stale:
+
+```kotlin
+// Keep Spring's dependency management from changing the Kotlin version ktlint was built with.
+configurations.matching { it.name.startsWith("ktlint") }.configureEach {
+	resolutionStrategy.eachDependency {
+		if (requested.group == "org.jetbrains.kotlin") requested.version?.let { useVersion(it) }
+	}
 }
 ```
 
-**Gradle Groovy DSL (`build.gradle`)**: same placement, Groovy syntax:
+`build.gradle` takes the same lines in Groovy syntax
+(`id '...' version '...'`, `implementation '...'`), and this form of the block:
 
 ```groovy
-id 'org.jlleitschuh.gradle.ktlint' version '<ktlint>'
-implementation 'io.github.oshai:kotlin-logging-jvm:<kotlin-logging>'
-testImplementation 'com.ninja-squad:springmockk:<springmockk>'
+// Keep Spring's dependency management from changing the Kotlin version ktlint was built with.
+configurations.matching { it.name.startsWith('ktlint') }.configureEach {
+	resolutionStrategy.eachDependency { details ->
+		if (details.requested.group == 'org.jetbrains.kotlin' && details.requested.version) {
+			details.useVersion(details.requested.version)
+		}
+	}
+}
 ```
 
-**Maven (`pom.xml`)**: inside the top-level `<dependencies>` (not the one
-nested in the `kotlin-maven-plugin` configuration), add kotlin-logging after
-the last compile-scope dependency and springmockk after the last test-scope
-one:
+`pom.xml`: add both as `<dependency>` entries with a `<version>`, springmockk with
+`<scope>test</scope>`, in the project's own `<dependencies>`. The
+`kotlin-maven-plugin` configuration has a nested `<dependencies>` too; that is the
+wrong one.
 
-```xml
-<dependency>
-	<groupId>io.github.oshai</groupId>
-	<artifactId>kotlin-logging-jvm</artifactId>
-	<version><kotlin-logging></version>
-</dependency>
-<dependency>
-	<groupId>com.ninja-squad</groupId>
-	<artifactId>springmockk</artifactId>
-	<version><springmockk></version>
-	<scope>test</scope>
-</dependency>
-```
+## 3. ktlint (Gradle only)
 
-## 5. Formatting with ktlint
-
-Gradle builds with the ktlint plugin only. Initializr writes Kotlin sources
-and `build.gradle.kts` with tabs, plus blank lines that ktlint rejects. The
-plugin wires `ktlintCheck` into `check`, so without this step the user's first
-`./gradlew build` fails on code they never wrote. Let the tool that owns the
-rules fix the files rather than rewriting them by hand. Its rules change
-between releases, and hand edits drift.
-
-From inside `./<artifact>`, after `.editorconfig` and the build edits are in
-place:
+Initializr writes tabs, which fail `ktlintCheck`, and the plugin adds that check
+to `./gradlew build`. Without this step the user's first build fails on code they
+never wrote. From inside `./<artifact>`:
 
 ```bash
 ./gradlew ktlintFormat --console=plain -q
 ./gradlew ktlintCheck --console=plain -q
 ```
 
-Run them as two separate commands so the check runs against the formatted
-files. JVM warnings about `sun.misc.Unsafe` are noise from the embedded Kotlin
-compiler. Judge success by the exit code.
+Use two separate commands, so the check sees the formatted files. Judge by exit
+code; `sun.misc.Unsafe` warnings are noise. ktlint compiles nothing, so the
+project's Java toolchain does not have to be installed.
 
-This needs network access the first time, for the Gradle distribution and
-ktlint artifacts. ktlint does not compile anything, so the Java toolchain the
-project targets does not need to be installed. If either command fails,
-show the user the output. Tell them the project was generated but still needs
-`./gradlew ktlintFormat` before `./gradlew build` will pass. Do not undo the
-other defaults over a formatting failure.
+Leave the Gradle daemon running. `./gradlew --stop` would also stop daemons serving
+the user's other builds.
 
-## 6. Subproject layout
+If either fails, keep the project and the other defaults, show the output, and
+tell the user to run `./gradlew ktlintFormat` before their first build.
 
-Run the formatting **before** the subproject cleanup step. While
-`./<artifact>` still has its own `gradlew` and `settings.gradle.kts`, it
-builds on its own, whether or not the root has a wrapper. Afterwards, the
-cleanup must also delete the `.gradle/` and `build/` directories that the
-Gradle run left in the module. The module's `.gitignore` covered them, but
-the cleanup deletes that file too.
+**Subproject whose root already declares the ktlint plugin** (in the root build
+file or `gradle/libs.versions.toml`): add it to the module without a version,
+because Gradle rejects a versioned request for a plugin already on the classpath.
+The module can't resolve it standalone, so run
+`./gradlew :<artifact>:ktlintFormat` from the root after registering the module.
 
-If the root build already declares `org.jlleitschuh.gradle.ktlint`
-(check the root `build.gradle(.kts)` and `gradle/libs.versions.toml`), add
-the plugin to the module **without** a version: `id("org.jlleitschuh.gradle.ktlint")`.
-Gradle rejects a versioned request for a plugin already on the build
-classpath. The standalone format run cannot resolve an unversioned plugin.
-In that case, skip it and suggest `./gradlew :<artifact>:ktlintFormat` from
-the root instead.
+## Checks
 
-## 7. Verification
-
-- The build file contains each enabled coordinate at exactly the version the
-  resolver printed, matching what the Step 7 summary showed.
-- `.editorconfig` exists where Section 3 says, and is identical to
-  `assets/editorconfig` (`cmp` it).
-- Gradle: `ktlintCheck` exited 0. Otherwise the user was told to run
-  `ktlintFormat`.
-- Subproject: the module has no `gradlew`, `.gradle/`, or `build/`.
+- Each enabled coordinate is in the build file at the approved version.
+- `cmp` finds no difference between the `.editorconfig` and the asset, unless the
+  root already had its own.
+- `ktlintCheck` exited 0, or the user was told what to run.
