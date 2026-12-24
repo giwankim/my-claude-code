@@ -1,16 +1,6 @@
-# Root orchestrator Makefile for local hook projects.
+# Installs and uninstalls the skills in this repo.
 
-.PHONY: install install-hooks install-skills uninstall uninstall-hooks uninstall-skills \
-	diff build test test-fast test-unit \
-	test-integration test-e2e \
-	check-cases-unit check-cases-integration check-cases-e2e check-docstrings \
-	all clean
-
-HOOKS_DIR := hooks
-HOOKS := claude-notify
-CLAUDE_NOTIFY_DIR := $(HOOKS_DIR)/$(firstword $(HOOKS))
-SUB_MAKE := $(MAKE) -C $(CLAUDE_NOTIFY_DIR)
-INSTALL_HOOK_DIR := $(HOME)/.claude/hooks/claude-notify
+.PHONY: all install install-skills uninstall uninstall-skills
 
 SKILLS_DIR := skills
 SKILLS_EXCLUDE := clippings-to-inbox
@@ -19,15 +9,10 @@ AGENTS_SKILLS_DIR := $(HOME)/.agents/skills
 CLAUDE_SKILLS_DIR := $(HOME)/.claude/skills
 CODEX_SKILLS_DIR  := $(HOME)/.codex/skills
 
-all: build
+all:
+	@echo "Targets: install, uninstall"
 
-install: install-hooks install-skills
-
-install-hooks:
-	@mkdir -p "$(INSTALL_HOOK_DIR)"
-	rsync -a --delete \
-		--exclude='.build/' \
-		"$(CLAUDE_NOTIFY_DIR)/" "$(INSTALL_HOOK_DIR)/"
+install: install-skills
 
 install-skills:
 	@mkdir -p "$(AGENTS_SKILLS_DIR)" "$(CLAUDE_SKILLS_DIR)" "$(CODEX_SKILLS_DIR)"
@@ -42,13 +27,7 @@ install-skills:
 		ln -sfn "$$resolved" "$(CODEX_SKILLS_DIR)/$$skill"; \
 	done
 
-uninstall: uninstall-hooks uninstall-skills
-
-uninstall-hooks:
-	$(SUB_MAKE) uninstall-hooks INSTALL_DIR="$(INSTALL_HOOK_DIR)"
-
-uninstall-hook-%:
-	$(SUB_MAKE) uninstall-hook-$* INSTALL_DIR="$(INSTALL_HOOK_DIR)"
+uninstall: uninstall-skills
 
 uninstall-skills:
 	@set -e; \
@@ -57,39 +36,3 @@ uninstall-skills:
 		rm -rf "$(CLAUDE_SKILLS_DIR)/$$skill"; \
 		rm -rf "$(CODEX_SKILLS_DIR)/$$skill"; \
 	done
-
-diff:
-	diff -rq --exclude='.build' "$(CLAUDE_NOTIFY_DIR)" "$(INSTALL_HOOK_DIR)"
-
-build:
-	$(SUB_MAKE) build
-
-clean:
-	$(SUB_MAKE) clean
-
-check-cases-unit:
-	$(SUB_MAKE) check-cases-unit
-
-check-cases-integration:
-	$(SUB_MAKE) check-cases-integration
-
-check-cases-e2e:
-	$(SUB_MAKE) check-cases-e2e
-
-check-docstrings:
-	$(SUB_MAKE) check-docstrings
-
-test-unit:
-	$(SUB_MAKE) test-unit
-
-test-integration:
-	$(SUB_MAKE) test-integration
-
-test-e2e:
-	$(SUB_MAKE) test-e2e
-
-test-fast:
-	$(SUB_MAKE) test-fast
-
-test:
-	$(SUB_MAKE) test
