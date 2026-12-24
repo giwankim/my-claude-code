@@ -2,68 +2,69 @@
 """
 Move Clippings to Inbox
 
-Moves all .md files from Clippings/ to inbox/, converting filenames to kebab-case.
+Moves the .md files directly in Clippings/ to inbox/, converting filenames to
+kebab-case. Anything else in Clippings/ stays put and is listed in the output.
 
 Kebab-case rules:
-- Lowercase ASCII letters
-- ASCII punctuation/spaces -> hyphens
-- Non-ASCII punctuation (Unicode P*, Z*) -> hyphens
-- Non-ASCII letters, digits, emoji (L*, N*, So) -> kept as-is
-- Collapse consecutive hyphens, strip leading/trailing hyphens
+- Letters are lowercased, including accented ones; scripts without case are kept
+- Punctuation and spaces, ASCII or not (Unicode P*, Z*), and ASCII symbols
+  -> hyphens, with two exceptions that carry meaning:
+  - "+" stays when attached to a word (C++, C++17, Disney+), but not when it
+    joins two words (Kotlin+Spring)
+  - "#" after a single letter becomes "-sharp" (C#, F#); a literal "#" would
+    break Obsidian links, which read it as the start of a heading
+- Full-width forms (｜, Ａ) are treated as their ASCII equivalents
+- Digits, emoji and other non-ASCII symbols are kept
+- Zero-width spaces and byte order marks are dropped
+- Consecutive hyphens collapse; leading/trailing hyphens are stripped
+- Output is NFC, so Hangul and accents from decomposed names stay searchable
 
 Usage:
     python move_clippings.py [vault_path]
 """
 
-import sys
+import re
 import shutil
+import sys
 import unicodedata
 from pathlib import Path
+
+# Joiners (U+200D) stay out of this set: they hold emoji sequences together.
+INVISIBLE = {'\u200b', '\u2060', '\ufeff'}
+FULLWIDTH_TO_ASCII = {cp: cp - 0xFEE0 for cp in range(0xFF01, 0xFF5F)}
+
+# Matched after lowercasing. Only ASCII letters or digits count as a joined word,
+# so particles attached to a name (C#으로, Disney+와) don't get in the way.
+LETTER_SHARP = re.compile(r'(?<![a-z0-9])([a-z])#(?![a-z])')
+ATTACHED_PLUS = re.compile(r'(?<=[^\W_])(?:\+{2,}|\+(?![a-z0-9]))')
 
 
 def to_kebab_case(name: str) -> str:
     """Convert a filename (without extension) to kebab-case."""
+    name = name.translate(FULLWIDTH_TO_ASCII).lower()
+    name = unicodedata.normalize('NFC', name)
+    name = LETTER_SHARP.sub(r'\1-sharp', name)
+    kept_plus = {i for m in ATTACHED_PLUS.finditer(name) for i in range(*m.span())}
     result = []
-    for ch in name:
-        if ch.isascii():
-            if ch.isalnum():
-                result.append(ch.lower())
-            else:
-                # ASCII punctuation, spaces, etc. -> hyphen
-                result.append('-')
-        else:
-            cat = unicodedata.category(ch)
-            if cat.startswith('P') or cat.startswith('Z'):
-                # Non-ASCII punctuation or separator -> hyphen
-                result.append('-')
-            else:
-                # Non-ASCII letters (L*), digits (N*), symbols like emoji (So), etc. -> keep
-                result.append(ch)
-
-    # Collapse consecutive hyphens and strip leading/trailing
-    collapsed = []
-    for ch in result:
-        if ch == '-' and (not collapsed or collapsed[-1] == '-'):
-            if not collapsed:
-                continue
+    for i, ch in enumerate(name):
+        if ch in INVISIBLE:
             continue
-        collapsed.append(ch)
-
-    text = ''.join(collapsed).strip('-')
-    return text
+        if ch.isascii():
+            keep = ch.isalnum() or i in kept_plus
+        else:
+            keep = unicodedata.category(ch)[0] not in 'PZ'
+        result.append(ch if keep else '-')
+    return re.sub(r'-+', '-', ''.join(result)).strip('-')
 
 
 def resolve_conflict(dest_dir: Path, stem: str, suffix: str) -> Path:
     """Find a non-conflicting filename by appending -1, -2, etc."""
     candidate = dest_dir / f"{stem}{suffix}"
-    if not candidate.exists():
-        return candidate
     n = 1
-    while True:
+    while candidate.exists():
         candidate = dest_dir / f"{stem}-{n}{suffix}"
-        if not candidate.exists():
-            return candidate
         n += 1
+    return candidate
 
 
 def main():
@@ -75,7 +76,9 @@ def main():
         print(f"Error: Clippings directory not found: {clippings_dir}", file=sys.stderr)
         sys.exit(1)
 
-    md_files = sorted(clippings_dir.glob('*.md'))
+    entries = sorted(p for p in clippings_dir.iterdir() if not p.name.startswith('.'))
+    md_files = [p for p in entries if p.is_file() and p.suffix.lower() == '.md']
+    others = [p for p in entries if p not in md_files]
     if not md_files:
         print("Error: No .md files found in Clippings/", file=sys.stderr)
         sys.exit(1)
@@ -83,20 +86,28 @@ def main():
     inbox_dir = vault_path / 'inbox'
     inbox_dir.mkdir(exist_ok=True)
 
-    moved = []
+    # Print each move as it happens, and carry on past a failure, so the output
+    # always accounts for every file.
+    moved = 0
+    failed = 0
     for src in md_files:
-        kebab = to_kebab_case(src.stem)
-        if not kebab:
-            kebab = 'untitled'
-        dest = resolve_conflict(inbox_dir, kebab, '.md')
-        shutil.move(str(src), str(dest))
-        moved.append((src.name, dest.name))
+        try:
+            dest = resolve_conflict(inbox_dir, to_kebab_case(src.stem) or 'untitled', '.md')
+            shutil.move(str(src), str(dest))
+        except OSError as e:
+            failed += 1
+            print(f"FAILED {src.name}: {e}", file=sys.stderr)
+            continue
+        moved += 1
+        print(f"{src.name}\n  -> {dest.name}")
 
-    print(f"Moved {len(moved)} file(s) from Clippings/ to inbox/:\n")
-    for old_name, new_name in moved:
-        print(f"  {old_name}")
-        print(f"    -> {new_name}")
-        print()
+    print(f"\nMoved {moved} of {len(md_files)} file(s) from Clippings/ to inbox/.")
+    if others:
+        print("Left in Clippings/ (not .md files):")
+        for p in others:
+            print(f"  {p.name}{'/' if p.is_dir() else ''}")
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == '__main__':

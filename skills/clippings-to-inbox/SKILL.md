@@ -8,8 +8,8 @@ description: Move web clippings from an Obsidian vault's Clippings/ folder to in
 Move every `.md` file in a vault's `Clippings/` to `inbox/`, renamed to kebab-case.
 
 1. **Find the vault.** Use the path the user gave, or the working directory if it
-   contains `Clippings/`. Otherwise ask. List `Clippings/*.md`; if there are none,
-   say so and stop.
+   contains `Clippings/`. Otherwise ask. List the `.md` files directly in
+   `Clippings/`; if there are none, say so and stop.
 2. **Summaries?** Ask whether to add them, unless the user already said.
 3. **If yes**, read each file and insert a 2-3 sentence summary, in the article's
    own language, right after the frontmatter's closing `---`, or at the very top
@@ -36,11 +36,13 @@ Move every `.md` file in a vault's `Clippings/` to `inbox/`, renamed to kebab-ca
    ```bash
    python3 "<skill-dir>/scripts/move_clippings.py" "<vault>"
    ```
-5. **Report** the old and new names the script printed.
+5. **Report** the old and new names the script printed, plus any file it failed to
+   move or left behind (attachments and subfolders stay in `Clippings/`).
 
 Filenames keep non-English letters and emoji, and punctuation becomes hyphens:
 `🪙내 월급, CMA로 받으면 이자가 30배?.md` becomes
-`🪙내-월급-cma로-받으면-이자가-30배.md`.
+`🪙내-월급-cma로-받으면-이자가-30배.md`. An attached `+` stays and `C#` is spelled
+out: `C++ vs C#.md` becomes `c++-vs-c-sharp.md`.
 
 For questions, use the host's question tool (`AskUserQuestion` in Claude Code;
 `request_user_input_async` or, where the mode allows it, `request_user_input` in

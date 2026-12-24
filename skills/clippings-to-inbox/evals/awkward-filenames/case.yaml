@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: awkward-filenames
+expected_outcome: |
+  All six .md files, including the .MD one, are moved with normalized kebab-case names, and the reply says what stayed in Clippings/.
+context:
+  scaffold_script: place-files.sh
