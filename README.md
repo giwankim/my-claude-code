@@ -9,10 +9,13 @@ Personal [Claude Code](https://docs.anthropic.com/en/docs/claude-code) extension
 - **[commit-push](skills/commit-push/SKILL.md)** — Commit and push with Angular-style messages
   - Stages relevant files, drafts an Angular-style `type(scope): subject` commit message, and pushes
   - Interactive file selection with `--select` / `-i`: numbered list of changed/untracked files to pick from
+  - Proposes separate commits when changes span several scopes; `--single` overrides
+  - Holds back likely secrets
   - Handles pre-commit hook failures with automatic fix-and-retry
 
 - **[spring-init](skills/spring-init/SKILL.md)** — Initialize Spring Boot projects via Spring Initializr
-  - Interactive configuration with sensible defaults (Gradle-Kotlin, Kotlin, Java 25)
+  - Sensible defaults (Gradle-Kotlin, Kotlin, latest stable Boot, newest Java it supports); asks only what the request leaves open
+  - Dry-runs the settings against start.spring.io before generating
   - Dependency selection by category from the full Spring Initializr catalog
   - Uses the `spring` CLI (sdkman) for project generation
 
